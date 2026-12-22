@@ -1,8 +1,11 @@
 import torch
+import torch.nn as nn
+from torch.nn import functional as F
 
 torch.manual_seed(1337)
 block_size = 8 # the size of the random chunks we'll train the transformer on (could also be context_length)
-batch_size = 4 # how many independent sequences are we seeing in parallel
+batch_size = 32 # how many independent sequences are we seeing in parallel
+
 
 with open('input.txt', 'r', encoding='utf-8') as t:
     text = t.read()
@@ -73,4 +76,4 @@ def get_batch(split):
     x = torch.stack([data[idx:idx+block_size] for idx in i])
     y = torch.stack([data[idx+1:idx+block_size+1] for idx in i])
 
-    return x,y 
+    return x,y

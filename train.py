@@ -1,0 +1,61 @@
+import torch
+import torch.nn as nn
+from torch.nn import functional as F
+from main import *
+
+torch.manual_seed(1337)
+block_size = 8 # the size of the random chunks we'll train the transformer on (could also be context_length)
+batch_size = 4 # how many independent sequences are we seeing in parallel
+
+class BiGramLanguageModel(nn.Module):
+
+    def __init__(self, vocab_size):
+        super().__init__()
+        # each token directly reads of its logits for the next token from the table
+        self.token_embedding_table = nn.Embedding(vocab_size, vocab_size)
+
+    def forward(self, inputs, targets=None):
+        logits = self.token_embedding_table(inputs) # tensor of shape (Batch, Time, Channel) so 4,8,65
+
+        if targets is None:
+            loss = None
+        else:  
+            # In the PyTorch docs, if you have multi-dim logits it wants C for its second dim 
+            # in the tensor when feeding it into cross_entropy, so we flatten it or move things around
+            B,T,C = logits.shape
+            logits = logits.view(B*T, C) # in this case we flatten batch and blocks in to one dim of 32 entries
+            targets = targets.view(B*T) 
+            loss = F.cross_entropy(logits, targets)
+
+        return logits, loss
+
+    def generate(self, inputs, max_new_tokens):
+        # inputs is (B, T) in the current context
+        for _ in range(max_new_tokens):
+            logits, loss = self(inputs)
+
+            # focus on the last step
+            logits = logits[:, -1, :] # Becomes (B, C)
+
+            # apply softmax to get the probabilities
+            probs = F.softmax(logits, dim=-1) # (B, C)
+
+            #sample from the distribution
+            input_next = torch.multinomial(probs, num_samples=1)
+
+            # append sampled index to the running sequence
+            inputs = torch.cat((inputs, input_next), dim=1) #(B, T+1)
+
+        return inputs
+
+m = BiGramLanguageModel(vocab_size)
+opt = torch.optim.AdamW(m.parameters(), lr=1e-3)
+for steps in range(1000):
+    xb, yb = get_batch("train")
+
+    logits, loss = m(xb, yb)
+    opt.zero_grad(set_to_none=True)
+    loss.backward()
+    opt.step()
+
+print(loss.item())
