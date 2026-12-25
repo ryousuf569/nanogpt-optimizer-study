@@ -32,6 +32,42 @@ class Head(nn.Module):
         out = weights @ v
         return out
 
+class MultiHeadAttention(nn.Module):
+
+    def __init__(self, num_heads, head_size):
+        super.__init__()
+        self.heads = nn.ModuleList([Head(head_size) for _ in range(num_heads)])
+        self.proj = nn.Linear(n_embed, n_embed)
+
+    def forward(self, x):
+        out = torch.cat([h(x) for h in self.heads], dim=-1)
+        out = self.proj(out)
+        return out
+
+class FeedForward(nn.Module):
+
+    def __init__(self):
+        super().__init__()
+        self.net = nn.Sequential(nn.Linear(n_embed, 4 * n_embed), 
+                                 nn.ReLU(),
+                                 nn.Linear(4 * n_embed, n_embed),)
+
+    def forward(self, x):
+        return self.net(x)
+
+class Block(nn.Module):
+
+    def __init__(self, n_embed, n_head):
+            super().__init__()
+            head_size = n_embed // n_head
+            self.sa = MultiHeadAttention(n_head, head_size)
+            self.ffwd = FeedForward(n_embed)
+
+    def forward(self, x):
+        x = x + self.sa(x)
+        x = x + self.ffwd(x)
+        return x
+
 
 class BiGramLanguageModel(nn.Module):
 
@@ -43,7 +79,9 @@ class BiGramLanguageModel(nn.Module):
 
         # each pos from [0, block_size-1] would get its own embedding vector
         self.position_embedding_table = nn.Embedding(block_size, n_embed)
-        self.sa_head = Head(n_embed)
+        self.blocks = nn.Sequential(Block(n_embed, n_head=4),
+                                    Block(n_embed, n_head=4),
+                                    Block(n_embed, n_head=4))
         self.lang_model_head = nn.Linear(n_embed, vocab_size)
 
     def forward(self, inputs, targets=None):
@@ -53,7 +91,7 @@ class BiGramLanguageModel(nn.Module):
         token_embeddings = self.token_embedding_table(inputs) # tensor of shape (Batch, Time, Channel) so 4,8,65
         positional_embeddings = self.position_embedding_table(torch.arange(T)) # positional context (T, C)
         x = token_embeddings + positional_embeddings # (B, T, C)
-        x = self.sa_head(x)
+        x = self.blocks(x)
         logits = self.lang_model_head(x) # (B, T, vocab_size)
 
         if targets is None:
