@@ -3,8 +3,8 @@ import torch.nn as nn
 from torch.nn import functional as F
 
 torch.manual_seed(1337)
-block_size = 8 # the size of the random chunks we'll train the transformer on (could also be context_length)
-batch_size = 32 # how many independent sequences are we seeing in parallel
+block_size = 256 # the size of the random chunks we'll train the transformer on (could also be context_length)
+batch_size = 64 # how many independent sequences are we seeing in parallel
 
 
 with open('input.txt', 'r', encoding='utf-8') as t:

@@ -4,11 +4,15 @@ from torch.nn import functional as F
 from main import *
 
 torch.manual_seed(1337)
-block_size = 8 # the size of the random chunks we'll train the transformer on (could also be context_length)
-batch_size = 4 # how many independent sequences are we seeing in parallel
+# block_size and batch_size come from main (get_batch uses them)
 eval_iters = 200
-max_iters = 14000
-n_embed = 32 # number of embedding dimensions
+max_iters = 5000
+n_embed = 384 # number of embedding dimensions
+device = "cuda" if torch.cuda.is_available() else "cpu"
+n_head = 6
+n_layers = 6
+dropout = 0.2
+lr = 3e-4
 
 class Head(nn.Module):
     # one head of self attention
@@ -17,6 +21,7 @@ class Head(nn.Module):
         self.key = nn.Linear(n_embed, head_size, bias=False)
         self.query = nn.Linear(n_embed, head_size, bias=False)
         self.value = nn.Linear(n_embed, head_size, bias=False)
+        self.dropout = nn.Dropout(dropout)
         self.register_buffer('tril', torch.tril(torch.ones(block_size, block_size)))
 
     def forward(self, x):
@@ -24,9 +29,10 @@ class Head(nn.Module):
         k = self.key(x) # (B,T,C)
         q = self.query(x) # (B,T,C)
 
-        weights = q @ k.transpose(-2, -1) * C**-0.5 # (B,T,T)
+        weights = q @ k.transpose(-2, -1) * k.shape[-1]**-0.5# (B,T,T)
         weights = weights.masked_fill(self.tril[:T, :T] == 0, float('-inf'))
         weights = F.softmax(weights, dim=-1)
+        weights = self.dropout(weights)
 
         v = self.value(x)
         out = weights @ v
@@ -35,22 +41,24 @@ class Head(nn.Module):
 class MultiHeadAttention(nn.Module):
 
     def __init__(self, num_heads, head_size):
-        super.__init__()
+        super().__init__()
         self.heads = nn.ModuleList([Head(head_size) for _ in range(num_heads)])
         self.proj = nn.Linear(n_embed, n_embed)
+        self.dropout = nn.Dropout(dropout)
 
     def forward(self, x):
         out = torch.cat([h(x) for h in self.heads], dim=-1)
-        out = self.proj(out)
+        out = self.dropout(self.proj(out))
         return out
 
 class FeedForward(nn.Module):
 
-    def __init__(self):
+    def __init__(self, n_embed):
         super().__init__()
         self.net = nn.Sequential(nn.Linear(n_embed, 4 * n_embed), 
                                  nn.ReLU(),
-                                 nn.Linear(4 * n_embed, n_embed),)
+                                 nn.Linear(4 * n_embed, n_embed),
+                                 nn.Dropout(dropout))
 
     def forward(self, x):
         return self.net(x)
@@ -58,14 +66,16 @@ class FeedForward(nn.Module):
 class Block(nn.Module):
 
     def __init__(self, n_embed, n_head):
-            super().__init__()
-            head_size = n_embed // n_head
-            self.sa = MultiHeadAttention(n_head, head_size)
-            self.ffwd = FeedForward(n_embed)
+        super().__init__()
+        head_size = n_embed // n_head
+        self.sa = MultiHeadAttention(n_head, head_size)
+        self.ffwd = FeedForward(n_embed)
+        self.layer_norm1 = nn.LayerNorm(n_embed)
+        self.layer_norm2 = nn.LayerNorm(n_embed)
 
     def forward(self, x):
-        x = x + self.sa(x)
-        x = x + self.ffwd(x)
+        x = x + self.sa(self.layer_norm1(x))
+        x = x + self.ffwd(self.layer_norm2(x))
         return x
 
 
@@ -79,9 +89,8 @@ class BiGramLanguageModel(nn.Module):
 
         # each pos from [0, block_size-1] would get its own embedding vector
         self.position_embedding_table = nn.Embedding(block_size, n_embed)
-        self.blocks = nn.Sequential(Block(n_embed, n_head=4),
-                                    Block(n_embed, n_head=4),
-                                    Block(n_embed, n_head=4))
+        self.blocks = nn.Sequential(*[Block(n_embed, n_head=n_head) for _ in range(n_layers)])
+        self.ln_f = nn.LayerNorm(n_embed)
         self.lang_model_head = nn.Linear(n_embed, vocab_size)
 
     def forward(self, inputs, targets=None):
@@ -89,9 +98,10 @@ class BiGramLanguageModel(nn.Module):
         B, T = inputs.shape
 
         token_embeddings = self.token_embedding_table(inputs) # tensor of shape (Batch, Time, Channel) so 4,8,65
-        positional_embeddings = self.position_embedding_table(torch.arange(T)) # positional context (T, C)
+        positional_embeddings = self.position_embedding_table(torch.arange(T, device=inputs.device)) # positional context (T, C)
         x = token_embeddings + positional_embeddings # (B, T, C)
         x = self.blocks(x)
+        x = self.ln_f(x)
         logits = self.lang_model_head(x) # (B, T, vocab_size)
 
         if targets is None:
@@ -129,8 +139,8 @@ class BiGramLanguageModel(nn.Module):
 
         return inputs
 
-m = BiGramLanguageModel()
-opt = torch.optim.AdamW(m.parameters(), lr=1e-3)
+m = BiGramLanguageModel().to(device)
+opt = torch.optim.AdamW(m.parameters(), lr)
 
 @torch.no_grad() # tells pytorch we will not do any .backward calculations on it so it can be more efficient
 def estimate_loss():
@@ -140,6 +150,7 @@ def estimate_loss():
         losses = torch.zeros(eval_iters)
         for k in range(eval_iters):
             X, Y = get_batch(split) # picks the split
+            X, Y = X.to(device), Y.to(device)
             logits, loss = m(X, Y)
             losses[k] = loss.item()
         out[split] = losses.mean()
@@ -147,7 +158,7 @@ def estimate_loss():
     return out
 
 
-print(decode(m.generate(inputs=torch.zeros((1, 1), dtype=torch.long), max_new_tokens=100)[0].tolist()))
+print(decode(m.generate(inputs=torch.zeros((1, 1), dtype=torch.long, device=device), max_new_tokens=100)[0].tolist()))
 
 for iter in range(max_iters):
 
@@ -156,10 +167,11 @@ for iter in range(max_iters):
         print(f"step: {iter} | train loss: {losses['train']:.4f} | val loss: {losses['val']:.4f} ")
 
     xb, yb = get_batch("train")
+    xb, yb = xb.to(device), yb.to(device)
 
     logits, loss = m(xb, yb)
     opt.zero_grad(set_to_none=True)
     loss.backward()
     opt.step()
 
-print(decode(m.generate(inputs=torch.zeros((1, 1), dtype=torch.long), max_new_tokens=100)[0].tolist()))
+print(decode(m.generate(inputs=torch.zeros((1, 1), dtype=torch.long, device=device),max_new_tokens=100)[0].tolist()))
