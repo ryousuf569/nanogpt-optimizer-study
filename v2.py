@@ -10,6 +10,29 @@ eval_iters = 200
 max_iters = 14000
 n_embed = 32 # number of embedding dimensions
 
+class Head(nn.Module):
+    # one head of self attention
+    def __init__(self, head_size):
+        super().__init__()
+        self.key = nn.Linear(n_embed, head_size, bias=False)
+        self.query = nn.Linear(n_embed, head_size, bias=False)
+        self.value = nn.Linear(n_embed, head_size, bias=False)
+        self.register_buffer('tril', torch.tril(torch.ones(block_size, block_size)))
+
+    def forward(self, x):
+        B,T,C = x.shape
+        k = self.key(x) # (B,T,C)
+        q = self.query(x) # (B,T,C)
+
+        weights = q @ k.transpose(-2, -1) * C**-0.5 # (B,T,T)
+        weights = weights.masked_fill(self.tril[:T, :T] == 0, float('-inf'))
+        weights = F.softmax(weights, dim=-1)
+
+        v = self.value(x)
+        out = weights @ v
+        return out
+
+
 class BiGramLanguageModel(nn.Module):
 
     def __init__(self):
@@ -20,6 +43,7 @@ class BiGramLanguageModel(nn.Module):
 
         # each pos from [0, block_size-1] would get its own embedding vector
         self.position_embedding_table = nn.Embedding(block_size, n_embed)
+        self.sa_head = Head(n_embed)
         self.lang_model_head = nn.Linear(n_embed, vocab_size)
 
     def forward(self, inputs, targets=None):
@@ -27,8 +51,9 @@ class BiGramLanguageModel(nn.Module):
         B, T = inputs.shape
 
         token_embeddings = self.token_embedding_table(inputs) # tensor of shape (Batch, Time, Channel) so 4,8,65
-        positional_embeddings = self.position_embedding_table(torch.arrange(T)) # positional context (T, C)
+        positional_embeddings = self.position_embedding_table(torch.arange(T)) # positional context (T, C)
         x = token_embeddings + positional_embeddings # (B, T, C)
+        x = self.sa_head(x)
         logits = self.lang_model_head(x) # (B, T, vocab_size)
 
         if targets is None:
@@ -46,7 +71,11 @@ class BiGramLanguageModel(nn.Module):
     def generate(self, inputs, max_new_tokens):
         # inputs is (B, T) in the current context
         for _ in range(max_new_tokens):
-            logits, loss = self(inputs)
+
+            # only the last block_size tokens pass through into the context window
+            input_cond = inputs[:, -block_size:]
+
+            logits, loss = self(input_cond)
 
             # focus on the last step
             logits = logits[:, -1, :] # Becomes (B, C)
@@ -62,7 +91,7 @@ class BiGramLanguageModel(nn.Module):
 
         return inputs
 
-m = BiGramLanguageModel(vocab_size)
+m = BiGramLanguageModel()
 opt = torch.optim.AdamW(m.parameters(), lr=1e-3)
 
 @torch.no_grad() # tells pytorch we will not do any .backward calculations on it so it can be more efficient
