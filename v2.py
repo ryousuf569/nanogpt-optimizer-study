@@ -9,6 +9,7 @@ eval_iters = 200
 max_iters = 5000
 n_embed = 384 # number of embedding dimensions
 device = "cuda" if torch.cuda.is_available() else "cpu"
+print(device)
 n_head = 6
 n_layers = 6
 dropout = 0.2
@@ -174,4 +175,14 @@ for iter in range(max_iters):
     loss.backward()
     opt.step()
 
-print(decode(m.generate(inputs=torch.zeros((1, 1), dtype=torch.long, device=device),max_new_tokens=100)[0].tolist()))
+prompt = "JULIET:\n"
+context = torch.tensor(encode(prompt), dtype=torch.long, device=device).unsqueeze(0)
+
+with torch.no_grad():
+    generated_indices = m.generate(inputs=context, max_new_tokens=1000)[0].tolist()
+
+output_text = decode(generated_indices)
+with open('generated_output.txt', 'w', encoding='utf-8') as f:
+    f.write(output_text)
+
+print("Generation complete! Saved to generated_output.txt")
