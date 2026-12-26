@@ -1,9 +1,11 @@
 import torch
-import argparse, time
-from data import get_batch, encode, decode
-from v2 import BiGramLanguageModel, device
+import argparse, csv, json, os, time
+from data import get_batch, encode, decode, batch_size, block_size, vocab_size
+from v2 import BiGramLanguageModel, device, n_embed, n_head, n_layers, dropout
+from torch.optim.lr_scheduler import LinearLR, CosineAnnealingLR, SequentialLR
 
-eval_iters = 200
+eval_iters = 500
+run_dir = "runs"
 
 @torch.no_grad() # tells pytorch we will not do any .backward calculations on it so it can be more efficient
 def estimate_loss(m):
@@ -29,22 +31,55 @@ def build_optimizers(model, opt, lr, muon_lr, wd):
         # Muon: hidden 2D matrices inside the blocks; AdamW: everything else
         muon_params  = [p for n, p in model.named_parameters() if n.startswith("blocks.") and p.ndim == 2]
         adamw_params = [p for n, p in model.named_parameters() if not (n.startswith("blocks.") and p.ndim == 2)]
+        print("Muon:", muon_params,
+              "\nAdamW:", adamw_params)
         return [torch.optim.Muon(muon_params, lr=muon_lr, weight_decay=wd, adjust_lr_fn="match_rms_adamw"),
                 torch.optim.AdamW(adamw_params, lr=lr, weight_decay=wd),]
 
-def train(opt, lr, muon_lr, wd, seed, max_iters):
+def build_schedulers(opt, max_iters, warmup_steps):
+    warmup = LinearLR(opt, start_factor=0.01, end_factor=1.0, total_iters=warmup_steps)
+    decay = CosineAnnealingLR(opt, T_max=max_iters-warmup_steps, eta_min=opt.defaults["lr"] * 0.1)
+    return SequentialLR(opt, schedulers=[warmup, decay], milestones=[warmup_steps])
 
+def run_name(config):
+    keys = ["opt", "lr", "muon_lr", "wd", "warmup_steps", "max_iters", "seed"]
+    if config["opt"] != "muon": keys.remove("muon_lr") # unused by adamw
+    return "_".join(f"{k}={config[k]}" for k in keys)
+
+def train(opt, lr, muon_lr, wd, seed, max_iters, warmup_steps):
+
+    config = {
+        "opt": opt, "lr": lr, "muon_lr": muon_lr, "wd": wd, "seed": seed,
+        "max_iters": max_iters, "warmup_steps": warmup_steps, "eval_iters": eval_iters,
+        "batch_size": batch_size, "block_size": block_size, "vocab_size": vocab_size,
+        "n_embed": n_embed, "n_head": n_head, "n_layers": n_layers, "dropout": dropout,
+        "device": device,
+    }
+
+    # one set of files per run: <name>.json, <name>.csv, <name>.pt
+    os.makedirs(run_dir, exist_ok=True)
+    path = os.path.join(run_dir, run_name(config))
+    with open(path + ".json", "w") as f:
+        json.dump(config, f, indent=2)
+    with open(path + ".csv", "w", newline="") as f:
+        csv.writer(f).writerow(["step", "train_loss", "val_loss", "train_time", "tokens_seen"])
+
+    torch.manual_seed(seed)
     m = BiGramLanguageModel().to(device)
     train_time = 0.0
-    torch.manual_seed(seed)
     optimizers = build_optimizers(m, opt, lr, muon_lr, wd)
+    schedulers = [build_schedulers(opt, max_iters, warmup_steps) for opt in optimizers]
 
 
-    for step in range(max_iters + 1):
+    for step in range(max_iters + 1): # + 1 so we can eval on our final step
 
         if step % eval_iters == 0:
             losses = estimate_loss(m)
             print(f"step: {step} | train loss: {losses['train']:.4f} | val loss: {losses['val']:.4f} ")
+            # reopened each eval so the row is on disk even if the run dies later
+            with open(path + ".csv", "a", newline="") as f:
+                tokens_seen = step * batch_size * block_size
+                csv.writer(f).writerow([step, losses['train'].item(), losses['val'].item(), train_time, tokens_seen])
         if step == max_iters:
             break
 
@@ -58,11 +93,19 @@ def train(opt, lr, muon_lr, wd, seed, max_iters):
         for o in optimizers: o.zero_grad(set_to_none=True)
         loss.backward()
         for o in optimizers: o.step()
+        for s in schedulers: s.step()
 
         if device == "cuda": torch.cuda.synchronize()
         train_time += time.perf_counter() - t0
 
     print(loss.item(), train_time)
+
+    torch.save({
+        "model": m.state_dict(),
+        "optimizers": [o.state_dict() for o in optimizers], # muon runs have two
+        "config": config,
+    }, path + ".pt")
+    print(f"saved {path}.json / .csv / .pt")
         
 
 if __name__ == "__main__":
@@ -72,8 +115,9 @@ if __name__ == "__main__":
     ap.add_argument("--muon_lr", type=float)
     ap.add_argument("--max_iters", type=int)
     ap.add_argument("--wd", type=float)
+    ap.add_argument("--warmup_steps", type=int)
     ap.add_argument("--seed", type=int)
 
 
     args = ap.parse_args()
-    train(opt=args.opt, lr=args.lr, muon_lr=args.muon_lr, seed=args.seed, wd=args.wd, max_iters=args.max_iters)
+    train(opt=args.opt, lr=args.lr, muon_lr=args.muon_lr, seed=args.seed, wd=args.wd, max_iters=args.max_iters, warmup_steps=args.warmup_steps)
