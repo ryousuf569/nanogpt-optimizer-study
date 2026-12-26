@@ -1,25 +1,12 @@
 import torch
-import argparse
-from main import get_batch, encode, decode
+import argparse, time
+from data import get_batch, encode, decode
 from v2 import BiGramLanguageModel, device
 
-lr = 3e-4
-muon_lr = 2e-2
 eval_iters = 200
-max_iters = 5000
-
-m = BiGramLanguageModel().to(device)
-
-# Muon only handles 2D matrices, so it gets the hidden weights inside the blocks.
-# Embeddings, output head, norms and biases stay on AdamW.
-muon_params = [p for n, p in m.named_parameters() if n.startswith("blocks.") and p.ndim == 2]
-adamw_params = [p for n, p in m.named_parameters() if not (n.startswith("blocks.") and p.ndim == 2)]
-
-adamw = torch.optim.AdamW(adamw_params, lr=lr)
-muon = torch.optim.Muon(muon_params, lr=muon_lr, weight_decay=0.01, adjust_lr_fn="match_rms_adamw")
 
 @torch.no_grad() # tells pytorch we will not do any .backward calculations on it so it can be more efficient
-def estimate_loss():
+def estimate_loss(m):
     out = {}
     m.eval() # sets model to eval phase
     for split in ['train', 'val']:
@@ -33,44 +20,60 @@ def estimate_loss():
     m.train()
     return out
 
-def train(opt):
+def build_optimizers(model, opt, lr, muon_lr, wd):
     if opt == "adamw":
-        print("AdamW Optimization")
-        for iter in range(max_iters):
-
-            if iter % eval_iters == 0:
-                losses = estimate_loss()
-                print(f"step: {iter} | train loss: {losses['train']:.4f} | val loss: {losses['val']:.4f} ")
-
-            xb, yb = get_batch("train")
-            xb, yb = xb.to(device), yb.to(device)
-
-            logits, loss = m(xb, yb)
-            adamw.zero_grad(set_to_none=True)
-            loss.backward()
-            adamw.step()
+        # baseline: one AdamW over every parameter
+        return [torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=wd)]
 
     elif opt == "muon":
-        print("Muon Optimization")
-        for iter in range(max_iters):
+        # Muon: hidden 2D matrices inside the blocks; AdamW: everything else
+        muon_params  = [p for n, p in model.named_parameters() if n.startswith("blocks.") and p.ndim == 2]
+        adamw_params = [p for n, p in model.named_parameters() if not (n.startswith("blocks.") and p.ndim == 2)]
+        return [torch.optim.Muon(muon_params, lr=muon_lr, weight_decay=wd, adjust_lr_fn="match_rms_adamw"),
+                torch.optim.AdamW(adamw_params, lr=lr, weight_decay=wd),]
 
-            if iter % eval_iters == 0:
-                losses = estimate_loss()
-                print(f"step: {iter} | train loss: {losses['train']:.4f} | val loss: {losses['val']:.4f} ")
+def train(opt, lr, muon_lr, wd, seed, max_iters):
 
-            xb, yb = get_batch("train")
-            xb, yb = xb.to(device), yb.to(device)
+    m = BiGramLanguageModel().to(device)
+    train_time = 0.0
+    torch.manual_seed(seed)
+    optimizers = build_optimizers(m, opt, lr, muon_lr, wd)
 
-            logits, loss = m(xb, yb)
-            muon.zero_grad(set_to_none=True)
-            adamw.zero_grad(set_to_none=True)
-            loss.backward()
-            muon.step()
-            adamw.step()
+
+    for step in range(max_iters + 1):
+
+        if step % eval_iters == 0:
+            losses = estimate_loss(m)
+            print(f"step: {step} | train loss: {losses['train']:.4f} | val loss: {losses['val']:.4f} ")
+        if step == max_iters:
+            break
+
+        if device == "cuda": torch.cuda.synchronize()
+        t0 = time.perf_counter()
+
+        xb, yb = get_batch("train")
+        xb, yb = xb.to(device), yb.to(device)
+        logits, loss = m(xb, yb)
+
+        for o in optimizers: o.zero_grad(set_to_none=True)
+        loss.backward()
+        for o in optimizers: o.step()
+
+        if device == "cuda": torch.cuda.synchronize()
+        train_time += time.perf_counter() - t0
+
+    print(loss.item(), train_time)
+        
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--optimizer", type=str, help="which optimizer we use")
+    ap.add_argument("--opt", type=str)
+    ap.add_argument("--lr", type=float)
+    ap.add_argument("--muon_lr", type=float)
+    ap.add_argument("--max_iters", type=int)
+    ap.add_argument("--wd", type=float)
+    ap.add_argument("--seed", type=int)
+
 
     args = ap.parse_args()
-    train(opt=args.optimizer)
+    train(opt=args.opt, lr=args.lr, muon_lr=args.muon_lr, seed=args.seed, wd=args.wd, max_iters=args.max_iters)
