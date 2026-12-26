@@ -1,10 +1,14 @@
 import torch
-import argparse, csv, json, os, time
+import argparse, csv, json, os, time, warnings
 from data import get_batch, encode, decode, batch_size, block_size, vocab_size
 from v2 import BiGramLanguageModel, device, n_embed, n_head, n_layers, dropout
 from torch.optim.lr_scheduler import LinearLR, CosineAnnealingLR, SequentialLR
 
-eval_iters = 500
+# SequentialLR passes `epoch` to its child schedulers internally, so this warning isn't from our code
+warnings.filterwarnings("ignore", message="The epoch parameter in `scheduler.step", category=UserWarning)
+
+eval_interval = 500
+eval_iters = 100 
 run_dir = "runs"
 
 @torch.no_grad() # tells pytorch we will not do any .backward calculations on it so it can be more efficient
@@ -50,7 +54,7 @@ def train(opt, lr, muon_lr, wd, seed, max_iters, warmup_steps):
 
     config = {
         "opt": opt, "lr": lr, "muon_lr": muon_lr, "wd": wd, "seed": seed,
-        "max_iters": max_iters, "warmup_steps": warmup_steps, "eval_iters": eval_iters,
+        "max_iters": max_iters, "warmup_steps": warmup_steps, "eval_iters": eval_iters, "eval_interval": eval_interval,
         "batch_size": batch_size, "block_size": block_size, "vocab_size": vocab_size,
         "n_embed": n_embed, "n_head": n_head, "n_layers": n_layers, "dropout": dropout,
         "device": device,
@@ -73,7 +77,7 @@ def train(opt, lr, muon_lr, wd, seed, max_iters, warmup_steps):
 
     for step in range(max_iters + 1): # + 1 so we can eval on our final step
 
-        if step % eval_iters == 0:
+        if step % eval_interval == 0:
             losses = estimate_loss(m)
             print(f"step: {step} | train loss: {losses['train']:.4f} | val loss: {losses['val']:.4f} ")
             # reopened each eval so the row is on disk even if the run dies later
