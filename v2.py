@@ -3,17 +3,13 @@ import torch.nn as nn
 from torch.nn import functional as F
 from main import *
 
-torch.manual_seed(1337)
 # block_size and batch_size come from main (get_batch uses them)
-eval_iters = 200
-max_iters = 5000
 n_embed = 384 # number of embedding dimensions
 device = "cuda" if torch.cuda.is_available() else "cpu"
 print(device)
 n_head = 6
 n_layers = 6
 dropout = 0.2
-lr = 3e-4
 
 class Head(nn.Module):
     # one head of self attention
@@ -139,50 +135,3 @@ class BiGramLanguageModel(nn.Module):
             inputs = torch.cat((inputs, input_next), dim=1) #(B, T+1)
 
         return inputs
-
-m = BiGramLanguageModel().to(device)
-opt = torch.optim.AdamW(m.parameters(), lr)
-
-@torch.no_grad() # tells pytorch we will not do any .backward calculations on it so it can be more efficient
-def estimate_loss():
-    out = {}
-    m.eval() # sets model to eval phase
-    for split in ['train', 'val']:
-        losses = torch.zeros(eval_iters)
-        for k in range(eval_iters):
-            X, Y = get_batch(split) # picks the split
-            X, Y = X.to(device), Y.to(device)
-            logits, loss = m(X, Y)
-            losses[k] = loss.item()
-        out[split] = losses.mean()
-    m.train()
-    return out
-
-
-print(decode(m.generate(inputs=torch.zeros((1, 1), dtype=torch.long, device=device), max_new_tokens=100)[0].tolist()))
-
-for iter in range(max_iters):
-
-    if iter % eval_iters == 0:
-        losses = estimate_loss()
-        print(f"step: {iter} | train loss: {losses['train']:.4f} | val loss: {losses['val']:.4f} ")
-
-    xb, yb = get_batch("train")
-    xb, yb = xb.to(device), yb.to(device)
-
-    logits, loss = m(xb, yb)
-    opt.zero_grad(set_to_none=True)
-    loss.backward()
-    opt.step()
-
-prompt = "JULIET:\n"
-context = torch.tensor(encode(prompt), dtype=torch.long, device=device).unsqueeze(0)
-
-with torch.no_grad():
-    generated_indices = m.generate(inputs=context, max_new_tokens=1000)[0].tolist()
-
-output_text = decode(generated_indices)
-with open('generated_output.txt', 'w', encoding='utf-8') as f:
-    f.write(output_text)
-
-print("Generation complete! Saved to generated_output.txt")
