@@ -1,4 +1,5 @@
 import torch
+import argparse
 from main import get_batch, encode, decode
 from v2 import BiGramLanguageModel, device
 
@@ -32,34 +33,44 @@ def estimate_loss():
     m.train()
     return out
 
-'''
-for iter in range(max_iters):
+def train(opt):
+    if opt == "adamw":
+        print("AdamW Optimization")
+        for iter in range(max_iters):
 
-    if iter % eval_iters == 0:
-        losses = estimate_loss()
-        print(f"step: {iter} | train loss: {losses['train']:.4f} | val loss: {losses['val']:.4f} ")
+            if iter % eval_iters == 0:
+                losses = estimate_loss()
+                print(f"step: {iter} | train loss: {losses['train']:.4f} | val loss: {losses['val']:.4f} ")
 
-    xb, yb = get_batch("train")
-    xb, yb = xb.to(device), yb.to(device)
+            xb, yb = get_batch("train")
+            xb, yb = xb.to(device), yb.to(device)
 
-    logits, loss = m(xb, yb)
-    opt.zero_grad(set_to_none=True)
-    loss.backward()
-    opt.step()
-'''
+            logits, loss = m(xb, yb)
+            adamw.zero_grad(set_to_none=True)
+            loss.backward()
+            adamw.step()
 
-for iter in range(max_iters):
+    elif opt == "muon":
+        print("Muon Optimization")
+        for iter in range(max_iters):
 
-    if iter % eval_iters == 0:
-        losses = estimate_loss()
-        print(f"step: {iter} | train loss: {losses['train']:.4f} | val loss: {losses['val']:.4f} ")
+            if iter % eval_iters == 0:
+                losses = estimate_loss()
+                print(f"step: {iter} | train loss: {losses['train']:.4f} | val loss: {losses['val']:.4f} ")
 
-    xb, yb = get_batch("train")
-    xb, yb = xb.to(device), yb.to(device)
+            xb, yb = get_batch("train")
+            xb, yb = xb.to(device), yb.to(device)
 
-    logits, loss = m(xb, yb)
-    muon.zero_grad(set_to_none=True)
-    adamw.zero_grad(set_to_none=True)
-    loss.backward()
-    muon.step()
-    adamw.step()
+            logits, loss = m(xb, yb)
+            muon.zero_grad(set_to_none=True)
+            adamw.zero_grad(set_to_none=True)
+            loss.backward()
+            muon.step()
+            adamw.step()
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--optimizer", type=str, help="which optimizer we use")
+
+    args = ap.parse_args()
+    train(opt=args.optimizer)
