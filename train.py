@@ -31,8 +31,8 @@ def build_optimizers(model, opt, lr, muon_lr, wd):
         # Muon: hidden 2D matrices inside the blocks; AdamW: everything else
         muon_params  = [p for n, p in model.named_parameters() if n.startswith("blocks.") and p.ndim == 2]
         adamw_params = [p for n, p in model.named_parameters() if not (n.startswith("blocks.") and p.ndim == 2)]
-        print("Muon:", muon_params,
-              "\nAdamW:", adamw_params)
+        print("Muon:", [n for n, p in model.named_parameters() if n.startswith("blocks.") and p.ndim == 2],
+              "\nAdamW:", [n for n, p in model.named_parameters() if not (n.startswith("blocks.") and p.ndim == 2)])
         return [torch.optim.Muon(muon_params, lr=muon_lr, weight_decay=wd, adjust_lr_fn="match_rms_adamw"),
                 torch.optim.AdamW(adamw_params, lr=lr, weight_decay=wd),]
 
