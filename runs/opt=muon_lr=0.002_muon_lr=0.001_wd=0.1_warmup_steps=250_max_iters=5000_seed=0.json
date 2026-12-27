@@ -1,0 +1,19 @@
+{
+  "opt": "muon",
+  "lr": 0.002,
+  "muon_lr": 0.001,
+  "wd": 0.1,
+  "seed": 0,
+  "max_iters": 5000,
+  "warmup_steps": 250,
+  "eval_iters": 100,
+  "eval_interval": 500,
+  "batch_size": 32,
+  "block_size": 128,
+  "vocab_size": 65,
+  "n_embed": 256,
+  "n_head": 4,
+  "n_layers": 4,
+  "dropout": 0.2,
+  "device": "cuda"
+}

@@ -2,10 +2,12 @@ import os, shlex, subprocess, sys
 
 # one string per run, written exactly as you'd type it after `python train.py`
 RUNS = [
-    "--opt adamw --lr 3e-4 --wd 0.1 --max_iters 5000 --warmup_steps 250 --seed 0",
-    "--opt adamw --lr 6e-4 --wd 0.1 --max_iters 5000 --warmup_steps 250 --seed 0",
-    "--opt adamw --lr 1e-3 --wd 0.1 --max_iters 5000 --warmup_steps 250 --seed 0",
-    "--opt adamw --lr 2e-3 --wd 0.1 --max_iters 5000 --warmup_steps 250 --seed 0",
+    "--opt adamw --lr 0.002 --wd 0.1 --max_iters 5000 --warmup_steps 250 --seed 0",
+    "--opt adamw --lr 0.002 --wd 0.1 --max_iters 5000 --warmup_steps 250 --seed 1",
+    "--opt adamw --lr 0.002 --wd 0.1 --max_iters 5000 --warmup_steps 250 --seed 2",
+    "--opt muon --lr 0.002 --muon_lr 0.008 --wd 0.1 --max_iters 5000 --warmup_steps 250 --seed 0",
+    "--opt muon --lr 0.002 --muon_lr 0.008 --wd 0.1 --max_iters 5000 --warmup_steps 250 --seed 1",
+    "--opt muon --lr 0.002 --muon_lr 0.008 --wd 0.1 --max_iters 5000 --warmup_steps 250 --seed 2",
 ]
 
 here = os.path.dirname(os.path.abspath(__file__))
