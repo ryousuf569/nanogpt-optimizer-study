@@ -1,7 +1,7 @@
 import torch
 import torch.nn as nn
 from torch.nn import functional as F
-from data import *
+from data.data import *
 
 torch.manual_seed(1337)
 block_size = 8 # the size of the random chunks we'll train the transformer on (could also be context_length)

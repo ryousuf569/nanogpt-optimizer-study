@@ -1,6 +1,7 @@
 import torch
 import torch.nn as nn
 from torch.nn import functional as F
+from tokenizers import Tokenizer
 
 block_size = 512 # the size of the random chunks we'll train the transformer on (could also be context_length)
 batch_size = 32 # how many independent sequences are we seeing in parallel
@@ -9,26 +10,17 @@ batch_size = 32 # how many independent sequences are we seeing in parallel
 with open('input.txt', 'r', encoding='utf-8') as t:
     text = t.read()
 
-chars = sorted(list(set(text))) # characters in our dataset
-vocab_size = len(chars) # possible elements of our sequences
+tokenizer = Tokenizer.from_file("tokenizer.json") # built by train_tokenizer.py
 
-'''
-Our tokenizer is a one-to-one mapping M: Char -> Int with vocab size 64.
-More attention compute but tokens dont get left out (if that makes sense)
-For tactiball its a good idea to tokenize yourself as well. But for any language task,
-use OpenAI or Google tokenizers
-'''
-
-_encode = {char:i for i,char in enumerate(chars)} # map each char into a number
-_decode = {i:char for i,char in enumerate(chars)} # same thing but backwards
+vocab_size = tokenizer.get_vocab_size() # possible elements of our sequences
 
 def encode(string: str) -> list:
     # take a string and map into a list on integers
-    return [_encode[c] for c in string]
+    return tokenizer.encode(string).ids
 
 def decode(lst: list) -> str:
     # reverse of encode
-    return ''.join([_decode[i] for i in lst]) # the ''.join() is for outputting a string
+    return tokenizer.decode(lst, skip_special_tokens=False)
 
 # we're gna encode the entire tinyshakespeare using torch
 

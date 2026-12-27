@@ -1,7 +1,7 @@
 import torch
 import torch.nn as nn
 from torch.nn import functional as F
-from data import *
+from data.data import *
 
 # block_size and batch_size come from main (get_batch uses them)
 n_embed = 512 # number of embedding dimensions

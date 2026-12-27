@@ -1,7 +1,7 @@
 import torch
 import argparse, csv, json, os, time, warnings
-from data import get_batch, encode, decode, batch_size, block_size, vocab_size
-from v2 import BiGramLanguageModel, device, n_embed, n_head, n_layers, dropout
+from data.data import get_batch, encode, decode, batch_size, block_size, vocab_size
+from model.v2 import BiGramLanguageModel, device, n_embed, n_head, n_layers, dropout
 from torch.optim.lr_scheduler import LinearLR, CosineAnnealingLR, SequentialLR
 
 # SequentialLR passes `epoch` to its child schedulers internally, so this warning isn't from our code
