@@ -9,7 +9,7 @@ warnings.filterwarnings("ignore", message="The epoch parameter in `scheduler.ste
 
 eval_interval = 500
 eval_iters = 100 
-run_dir = "runs"
+run_dir = "finetuning_runs"
 # mixed precision: forward pass runs in fp16 on the GPU, weights stay float32
 amp = lambda: torch.autocast(device_type=device, dtype=torch.float16, enabled=device == "cuda")
 

@@ -2,3 +2,5 @@ __pycache__/
 *.pyc
 *.pt
 .venv/
+*.parquet
+*.bin
