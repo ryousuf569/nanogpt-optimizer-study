@@ -6,8 +6,9 @@ Run this once before training. Rerunning it changes the token ids, so old weight
 '''
 from tokenizers import Tokenizer, models, pre_tokenizers, decoders, trainers
 
-with open('input.txt', 'r', encoding='utf-8') as t:
-    text = t.read()
+import pyarrow.parquet as pq
+batch = next(pq.ParquetFile("000_00014.parquet").iter_batches(batch_size=50000, columns=["text"]))
+text = "\n".join(batch.column("text").to_pylist())
 
 tokenizer = Tokenizer(models.BPE())
 tokenizer.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False)

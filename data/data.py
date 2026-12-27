@@ -2,15 +2,16 @@ import torch
 import torch.nn as nn
 from torch.nn import functional as F
 from tokenizers import Tokenizer
+from pathlib import Path
+import numpy as np
 
 block_size = 512 # the size of the random chunks we'll train the transformer on (could also be context_length)
 batch_size = 32 # how many independent sequences are we seeing in parallel
 
 
-with open('input.txt', 'r', encoding='utf-8') as t:
-    text = t.read()
+data_dir = Path(__file__).parent # so paths work no matter where you run from
 
-tokenizer = Tokenizer.from_file("tokenizer.json") # built by train_tokenizer.py
+tokenizer = Tokenizer.from_file(str(data_dir / "tokenizer.json")) # built by train_tokenizer.py
 
 vocab_size = tokenizer.get_vocab_size() # possible elements of our sequences
 
@@ -24,10 +25,9 @@ def decode(lst: list) -> str:
 
 # we're gna encode the entire tinyshakespeare using torch
 
-data = torch.tensor(encode(text), dtype=torch.long)
-split = int(0.9*len(data))
-train_data = data[:split]
-val_data = data[split:]
+# memmap reads from the .bin files on disk (made by prep.py) without loading them into RAM
+train_data = np.memmap(data_dir / "train.bin", dtype=np.uint16, mode="r")
+val_data = np.memmap(data_dir / "val.bin", dtype=np.uint16, mode="r")
 
 x = train_data[:block_size] # inputs to the transformer
 y = train_data[1:block_size+1] # next block_size chars, so its offset by 1
@@ -64,7 +64,8 @@ def get_batch(split):
     i = torch.randint(len(data)- block_size, (batch_size,))  # this batch size param tell how many nums to generate
 
     # torch.stack joins a list of X tensors of len N to make one tenser of shape (X,N)
-    x = torch.stack([data[idx:idx+block_size] for idx in i])
-    y = torch.stack([data[idx+1:idx+block_size+1] for idx in i])
+    # pytorch wants int64 token ids, so each chunk gets converted from uint16
+    x = torch.stack([torch.from_numpy(data[idx:idx+block_size].astype(np.int64)) for idx in i.tolist()])
+    y = torch.stack([torch.from_numpy(data[idx+1:idx+block_size+1].astype(np.int64)) for idx in i.tolist()])
 
     return x,y
