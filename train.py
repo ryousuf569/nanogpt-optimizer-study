@@ -10,6 +10,8 @@ warnings.filterwarnings("ignore", message="The epoch parameter in `scheduler.ste
 eval_interval = 500
 eval_iters = 100 
 run_dir = "runs"
+# mixed precision: forward pass runs in fp16 on the GPU, weights stay float32
+amp = lambda: torch.autocast(device_type=device, dtype=torch.float16, enabled=device == "cuda")
 
 @torch.no_grad() # tells pytorch we will not do any .backward calculations on it so it can be more efficient
 def estimate_loss(m):
@@ -20,7 +22,8 @@ def estimate_loss(m):
         for k in range(eval_iters):
             X, Y = get_batch(split) # picks the split
             X, Y = X.to(device), Y.to(device)
-            logits, loss = m(X, Y)
+            with amp():
+                logits, loss = m(X, Y)
             losses[k] = loss.item()
         out[split] = losses.mean()
     m.train()
@@ -73,6 +76,8 @@ def train(opt, lr, muon_lr, wd, seed, max_iters, warmup_steps):
     train_time = 0.0
     optimizers = build_optimizers(m, opt, lr, muon_lr, wd)
     schedulers = [build_schedulers(opt, max_iters, warmup_steps) for opt in optimizers]
+    # scales the loss up so small fp16 gradients don't round to zero
+    scaler = torch.amp.GradScaler("cuda", enabled=device == "cuda")
 
 
     for step in range(max_iters + 1): # + 1 so we can eval on our final step
@@ -92,11 +97,13 @@ def train(opt, lr, muon_lr, wd, seed, max_iters, warmup_steps):
 
         xb, yb = get_batch("train")
         xb, yb = xb.to(device), yb.to(device)
-        logits, loss = m(xb, yb)
+        with amp():
+            logits, loss = m(xb, yb)
 
         for o in optimizers: o.zero_grad(set_to_none=True)
-        loss.backward()
-        for o in optimizers: o.step()
+        scaler.scale(loss).backward()
+        for o in optimizers: scaler.step(o) # unscales, skips the step if grads overflowed
+        scaler.update()
         for s in schedulers: s.step()
 
         if device == "cuda": torch.cuda.synchronize()

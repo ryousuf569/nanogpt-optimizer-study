@@ -4,11 +4,11 @@ from torch.nn import functional as F
 from data import *
 
 # block_size and batch_size come from main (get_batch uses them)
-n_embed = 256 # number of embedding dimensions
+n_embed = 512 # number of embedding dimensions
 device = "cuda" if torch.cuda.is_available() else "cpu"
 print(device)
-n_head = 4
-n_layers = 4
+n_head = 8
+n_layers = 6
 dropout = 0.2
 
 class Head(nn.Module):
@@ -18,21 +18,14 @@ class Head(nn.Module):
         self.key = nn.Linear(n_embed, head_size, bias=False)
         self.query = nn.Linear(n_embed, head_size, bias=False)
         self.value = nn.Linear(n_embed, head_size, bias=False)
-        self.dropout = nn.Dropout(dropout)
-        self.register_buffer('tril', torch.tril(torch.ones(block_size, block_size)))
 
     def forward(self, x):
-        B,T,C = x.shape
-        k = self.key(x) # (B,T,C)
-        q = self.query(x) # (B,T,C)
+        k = self.key(x) # (B,T,head_size)
+        q = self.query(x) # (B,T,head_size)
+        v = self.value(x) # (B,T,head_size)
 
-        weights = q @ k.transpose(-2, -1) * k.shape[-1]**-0.5# (B,T,T)
-        weights = weights.masked_fill(self.tril[:T, :T] == 0, float('-inf'))
-        weights = F.softmax(weights, dim=-1)
-        weights = self.dropout(weights)
-
-        v = self.value(x)
-        out = weights @ v
+        # scaling, causal mask, softmax and attention dropout all happen in here
+        out = F.scaled_dot_product_attention(q, k, v, is_causal=True, dropout_p=dropout if self.training else 0.0)
         return out
 
 class MultiHeadAttention(nn.Module):
