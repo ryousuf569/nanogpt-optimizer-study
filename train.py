@@ -7,11 +7,11 @@ from torch.optim.lr_scheduler import LinearLR, CosineAnnealingLR, SequentialLR
 # SequentialLR passes `epoch` to its child schedulers internally, so this warning isn't from our code
 warnings.filterwarnings("ignore", message="The epoch parameter in `scheduler.step", category=UserWarning)
 
-eval_interval = 500
-eval_iters = 100 
+eval_interval = 1000
+eval_iters = 20 
 run_dir = "finetuning_runs"
 # mixed precision: forward pass runs in fp16 on the GPU, weights stay float32
-amp = lambda: torch.autocast(device_type=device, dtype=torch.float16, enabled=device == "cuda")
+amp = lambda: torch.autocast(device_type=device, dtype=torch.float16, enabled=False)
 
 @torch.no_grad() # tells pytorch we will not do any .backward calculations on it so it can be more efficient
 def estimate_loss(m):
@@ -77,7 +77,7 @@ def train(opt, lr, muon_lr, wd, seed, max_iters, warmup_steps):
     optimizers = build_optimizers(m, opt, lr, muon_lr, wd)
     schedulers = [build_schedulers(opt, max_iters, warmup_steps) for opt in optimizers]
     # scales the loss up so small fp16 gradients don't round to zero
-    scaler = torch.amp.GradScaler("cuda", enabled=device == "cuda")
+    scaler = torch.amp.GradScaler("cuda", enabled=False)
 
 
     for step in range(max_iters + 1): # + 1 so we can eval on our final step

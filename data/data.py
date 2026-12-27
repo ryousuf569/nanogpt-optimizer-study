@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 
 block_size = 512 # the size of the random chunks we'll train the transformer on (could also be context_length)
-batch_size = 32 # how many independent sequences are we seeing in parallel
+batch_size = 16 # how many independent sequences are we seeing in parallel
 
 
 data_dir = Path(__file__).parent # so paths work no matter where you run from

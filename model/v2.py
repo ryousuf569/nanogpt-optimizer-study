@@ -9,7 +9,7 @@ device = "cuda" if torch.cuda.is_available() else "cpu"
 print(device)
 n_head = 8
 n_layers = 6
-dropout = 0.2
+dropout = 0.0 # with about one pass over the data the model has little chance to memorize, ergo dropout might hurt learning
 
 class Head(nn.Module):
     # one head of self attention
@@ -37,9 +37,10 @@ class MultiHeadAttention(nn.Module):
         self.dropout = nn.Dropout(dropout)
 
     def forward(self, x):
-        out = torch.cat([h(x) for h in self.heads], dim=-1)
-        out = self.dropout(self.proj(out))
-        return out
+        B, T, C = x.shape
+        q, k, v = (F.linear(x, torch.cat([getattr(h, n).weight for h in self.heads])).view(B, T, len(self.heads), -1).transpose(1, 2) for n in ("query", "key", "value"))
+        out = F.scaled_dot_product_attention(q, k, v, is_causal=True, dropout_p=dropout if self.training else 0.0)
+        return self.dropout(self.proj(out.transpose(1, 2).reshape(B, T, C)))
 
 class FeedForward(nn.Module):
 
