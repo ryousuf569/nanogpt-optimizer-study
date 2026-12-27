@@ -4,11 +4,11 @@ from torch.nn import functional as F
 from data import *
 
 # block_size and batch_size come from main (get_batch uses them)
-n_embed = 384 # number of embedding dimensions
+n_embed = 256 # number of embedding dimensions
 device = "cuda" if torch.cuda.is_available() else "cpu"
 print(device)
-n_head = 6
-n_layers = 6
+n_head = 4
+n_layers = 4
 dropout = 0.2
 
 class Head(nn.Module):
