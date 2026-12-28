@@ -2,8 +2,8 @@ import matplotlib.pyplot as plt
 import pandas as pd
 
 runs = {
-    "AdamW (lr=0.002)": "runs/opt=adamw_lr=0.002_wd=0.1_warmup_steps=250_max_iters=5000_seed={}.csv",
-    "Muon (lr=0.002, muon_lr=0.008)": "runs/opt=muon_lr=0.002_muon_lr=0.008_wd=0.1_warmup_steps=250_max_iters=5000_seed={}.csv",
+    "AdamW (lr=0.004)": "runs/opt=adamw_lr=0.004_wd=0.1_warmup_steps=250_max_iters=5000_seed={}.csv",
+    "Muon (lr=0.008, muon_lr=0.008)": "runs/opt=muon_lr=0.008_muon_lr=0.008_wd=0.1_warmup_steps=250_max_iters=5000_seed={}.csv",
 }
 
 plt.figure(figsize=(8, 5))
@@ -29,10 +29,33 @@ plt.tight_layout()
 plt.savefig("figs/seedsweep_time_vs_val.png", dpi=300, bbox_inches="tight")
 plt.show()
 
+# Val loss vs. step (3 seeds)
+plt.figure(figsize=(8, 5))
+
+for label, path in runs.items():
+    seeds = [pd.read_csv(path.format(s), index_col="step") for s in range(3)]
+    df = pd.concat([run["val_loss"] for run in seeds], axis=1)
+
+    (line,) = plt.plot(df.index, df.mean(axis=1), label=label)
+    plt.fill_between(
+        df.index, df.min(axis=1), df.max(axis=1), color=line.get_color(), alpha=0.25
+    )
+
+plt.ylim(1.45, 2)
+plt.title("Validation Loss: AdamW vs. Muon (mean of 3 seeds, min-max band)")
+plt.xlabel("Training Step")
+plt.ylabel("Validation Loss")
+plt.grid(True, linestyle="--", alpha=0.6)
+plt.legend()
+
+plt.tight_layout()
+plt.savefig("figs/seedsweep_step_vs_val.png", dpi=300, bbox_inches="tight")
+plt.show()
+
 # Best val loss vs. LR (seed 0 sweep)
 sweeps = {
     "AdamW": (
-        [3e-4, 6e-4, 1e-3, 2e-3],
+        [3e-4, 6e-4, 1e-3, 2e-3, 4e-3, 8e-3],
         "runs/opt=adamw_lr={lr}_wd=0.1_warmup_steps=250_max_iters=5000_seed=0.csv",
     ),
     "Muon (tied: lr = muon_lr)": (
