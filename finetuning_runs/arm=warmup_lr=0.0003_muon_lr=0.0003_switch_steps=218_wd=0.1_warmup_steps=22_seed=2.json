@@ -1,0 +1,21 @@
+{
+  "arm": "warmup",
+  "lr": 0.0003,
+  "muon_lr": 0.0003,
+  "switch_steps": 218,
+  "wd": 0.1,
+  "seed": 2,
+  "max_iters": 437,
+  "warmup_steps": 22,
+  "eval_interval": 50,
+  "fineweb_eval_batches": 50,
+  "ckpt": "finetuning_runs/opt=adamw_lr=0.001_wd=0.1_warmup_steps=1000_max_iters=52000_seed=0.pt",
+  "batch_size": 16,
+  "block_size": 512,
+  "vocab_size": 4000,
+  "n_embed": 512,
+  "n_head": 8,
+  "n_layers": 6,
+  "dropout": 0.0,
+  "device": "cuda"
+}

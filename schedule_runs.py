@@ -47,6 +47,7 @@ def run_stage(name, runs):
     if failed:
         sys.exit(f"\n{name}: {len(failed)} run(s) failed:\n" + "\n".join(failed))
 
+# note for stage 3: best switch_steps is at the edge of the sweep, the true optimum may lie outside it
 def best(name, key, runs):
     # the value of `key` in the run with the lowest final wiki val loss
     losses = {}
