@@ -2,7 +2,7 @@ import torch
 import argparse, csv, json, os, time, warnings
 from data.data import get_batch, encode, decode, batch_size, block_size, vocab_size
 from model.v2 import BiGramLanguageModel, device, n_embed, n_head, n_layers, dropout
-from torch.optim.lr_scheduler import LinearLR, CosineAnnealingLR, SequentialLR
+from optim import build_optimizers, build_schedulers
 
 # SequentialLR passes `epoch` to its child schedulers internally, so this warning isn't from our code
 warnings.filterwarnings("ignore", message="The epoch parameter in `scheduler.step", category=UserWarning)
@@ -28,25 +28,6 @@ def estimate_loss(m):
         out[split] = losses.mean()
     m.train()
     return out
-
-def build_optimizers(model, opt, lr, muon_lr, wd):
-    if opt == "adamw":
-        # baseline: one AdamW over every parameter
-        return [torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=wd)]
-
-    elif opt == "muon":
-        # Muon: hidden 2D matrices inside the blocks; AdamW: everything else
-        muon_params  = [p for n, p in model.named_parameters() if n.startswith("blocks.") and p.ndim == 2]
-        adamw_params = [p for n, p in model.named_parameters() if not (n.startswith("blocks.") and p.ndim == 2)]
-        print("Muon:", [n for n, p in model.named_parameters() if n.startswith("blocks.") and p.ndim == 2],
-              "\nAdamW:", [n for n, p in model.named_parameters() if not (n.startswith("blocks.") and p.ndim == 2)])
-        return [torch.optim.Muon(muon_params, lr=muon_lr, weight_decay=wd, adjust_lr_fn="match_rms_adamw"),
-                torch.optim.AdamW(adamw_params, lr=lr, weight_decay=wd),]
-
-def build_schedulers(opt, max_iters, warmup_steps):
-    warmup = LinearLR(opt, start_factor=0.01, end_factor=1.0, total_iters=warmup_steps)
-    decay = CosineAnnealingLR(opt, T_max=max_iters-warmup_steps, eta_min=opt.defaults["lr"] * 0.1)
-    return SequentialLR(opt, schedulers=[warmup, decay], milestones=[warmup_steps])
 
 def run_name(config):
     keys = ["opt", "lr", "muon_lr", "wd", "warmup_steps", "max_iters", "seed"]

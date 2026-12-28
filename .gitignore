@@ -2,5 +2,5 @@ __pycache__/
 *.pyc
 *.pt
 .venv/
-*.parquet
-*.bin
+# fineweb data is too big to push to github
+data/fineweb/* 

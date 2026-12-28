@@ -26,8 +26,8 @@ def decode(lst: list) -> str:
 # we're gna encode the entire tinyshakespeare using torch
 
 # memmap reads from the .bin files on disk (made by prep.py) without loading them into RAM
-train_data = np.memmap(data_dir / "train.bin", dtype=np.uint16, mode="r")
-val_data = np.memmap(data_dir / "val.bin", dtype=np.uint16, mode="r")
+train_data = np.memmap(data_dir / "fineweb" / "train.bin", dtype=np.uint16, mode="r")
+val_data = np.memmap(data_dir / "fineweb" / "val.bin", dtype=np.uint16, mode="r")
 
 x = train_data[:block_size] # inputs to the transformer
 y = train_data[1:block_size+1] # next block_size chars, so its offset by 1
