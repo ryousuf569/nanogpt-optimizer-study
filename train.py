@@ -7,7 +7,7 @@ from torch.optim.lr_scheduler import LinearLR, CosineAnnealingLR, SequentialLR
 # SequentialLR passes `epoch` to its child schedulers internally, so this warning isn't from our code
 warnings.filterwarnings("ignore", message="The epoch parameter in `scheduler.step", category=UserWarning)
 
-eval_interval = 1000
+eval_interval = 500
 eval_iters = 20 
 run_dir = "finetuning_runs"
 # mixed precision: forward pass runs in fp16 on the GPU, weights stay float32
